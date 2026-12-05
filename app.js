@@ -38,7 +38,6 @@ const state = {
   viewMonth: 0, // 0-indexed
   editorDate: null,
   catchupQueue: [],
-  catchupDismissedThisSession: false,
   reviewNamesDismissedThisSession: false,
   reviewItems: [],
   lastShareMessage: null,
@@ -122,7 +121,7 @@ function compareDateStr(a, b) { return a < b ? -1 : a > b ? 1 : 0; }
 function defaultData() {
   const today = todayStr();
   return {
-    v: 2, startedOn: today, onboarded: false, days: {},
+    v: 2, startedOn: today, onboarded: false, days: {}, catchupDismissed: [],
     settings: { goalType: "dryDays", weeklyGoal: 5, weeklyDrinkBudget: 7, streakGoal: 30, shareIncludeUrl: true },
   };
 }
@@ -196,6 +195,13 @@ function migrateData(obj) {
       });
     }
   }
+  // Days the user dismissed from the "N days need logging" banner. Older
+  // data predates this field; drop anything that isn't a date string.
+  if (obj && typeof obj === "object") {
+    obj.catchupDismissed = Array.isArray(obj.catchupDismissed)
+      ? obj.catchupDismissed.filter((d) => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d))
+      : [];
+  }
   if (obj) obj.v = 2;
   return obj;
 }
@@ -259,6 +265,7 @@ function isValidDataShape(obj) {
       }
     }
   }
+  if (!Array.isArray(obj.catchupDismissed) || obj.catchupDismissed.some((d) => typeof d !== "string")) return false;
   if (!obj.settings || typeof obj.settings !== "object") return false;
   if (typeof obj.settings.weeklyGoal !== "number") return false;
   if (!GOAL_TYPES[obj.settings.goalType]) return false;
@@ -520,9 +527,26 @@ function computeMonthly6(data, today) {
   return months;
 }
 
+// Every unlogged day from startedOn through yesterday (today isn't counted
+// — it's still in progress). Dismissing the catch-up banner doesn't change
+// this: a dismissed day is still a day with no log.
+function computeUnloggedDays(data, today) {
+  const yesterday = addDays(today, -1);
+  let unlogged = 0;
+  let tracked = 0;
+  let cursor = data.startedOn;
+  while (compareDateStr(cursor, yesterday) <= 0 && tracked < 20000) {
+    if (!(cursor in data.days)) unlogged++;
+    cursor = addDays(cursor, 1);
+    tracked++;
+  }
+  return { unlogged, tracked };
+}
+
 // Unlogged days from max(startedOn, 60 days ago) through yesterday
-// (today is never nagged about).
+// (today is never nagged about), minus any the user already dismissed.
 function collectCatchupDays(data, today) {
+  const dismissed = new Set(data.catchupDismissed);
   const sixtyDaysAgo = addDays(today, -60);
   const from = compareDateStr(data.startedOn, sixtyDaysAgo) > 0 ? data.startedOn : sixtyDaysAgo;
   const yesterday = addDays(today, -1);
@@ -531,7 +555,7 @@ function collectCatchupDays(data, today) {
   let cursor = from;
   let guard = 0;
   while (compareDateStr(cursor, yesterday) <= 0 && guard < 400) {
-    if (!(cursor in data.days)) out.push(cursor);
+    if (!(cursor in data.days) && !dismissed.has(cursor)) out.push(cursor);
     cursor = addDays(cursor, 1);
     guard++;
   }
@@ -665,7 +689,6 @@ function renderGoalCardStreak(data, today) {
 
 function renderCatchupBanner(data, today) {
   const banner = $("catchup-banner");
-  if (state.catchupDismissedThisSession) { banner.classList.add("hidden"); return; }
   const days = collectCatchupDays(data, today);
   state.catchupQueue = days;
   if (days.length === 0) { banner.classList.add("hidden"); return; }
@@ -815,6 +838,10 @@ function renderMoreStats(data, today) {
   $("stat-dry-year-pct").textContent = `(${yearPct}%)`;
   $("stat-avg7").textContent = computeRollingAverage7(data, today).toFixed(1);
   $("stat-longest-ever").textContent = String(computeLongestStreakEver(data, today));
+
+  const { unlogged, tracked } = computeUnloggedDays(data, today);
+  $("stat-unlogged").textContent = String(unlogged);
+  $("stat-unlogged-pct").textContent = `(${tracked > 0 ? Math.round((unlogged / tracked) * 100) : 0}%)`;
 
   renderTrendChart(computeTrend30(data, today));
   renderBarChart(computeMonthly6(data, today));
@@ -1365,8 +1392,19 @@ $("btn-catchup-log").addEventListener("click", () => {
   openDayEditor(sorted[0]);
 });
 
+// Dismissal is remembered per day, so those days never re-trigger the
+// banner; a newly missed day later on brings it back for just that day.
+// Entries older than the 60-day catch-up window can never show again, so
+// they're pruned to keep the list bounded.
 $("btn-catchup-dismiss").addEventListener("click", () => {
-  state.catchupDismissedThisSession = true;
+  const data = getData();
+  const today = todayStr();
+  const cutoff = addDays(today, -60);
+  const merged = new Set(data.catchupDismissed.filter((d) => compareDateStr(d, cutoff) >= 0));
+  for (const d of collectCatchupDays(data, today)) merged.add(d);
+  data.catchupDismissed = [...merged].sort(compareDateStr);
+  setData(data);
+  state.catchupQueue = [];
   $("catchup-banner").classList.add("hidden");
 });
 

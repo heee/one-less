@@ -534,6 +534,25 @@ button { cursor: pointer; }
 .stat-row:last-of-type { border-bottom: none; }
 .stat-row-value { font-weight: 700; color: var(--ink); }
 .stat-row-pct { font-weight: 400; color: var(--ink-faint); margin-left: 5px; }
+.stat-row-trend { font-size: 0.75rem; font-weight: 600; margin-left: 8px; color: var(--ink-faint); }
+.stat-row-trend.is-down { color: var(--accent); }
+.stat-row-trend.is-up { color: var(--warn); }
+.stat-group + .stat-group { margin-top: 0.9rem; }
+.stat-group-title {
+  margin: 0;
+  padding-bottom: 0.15rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-faint);
+}
+.stat-footnote {
+  margin: 0.75rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  color: var(--ink-faint);
+}
 
 .chart-card-title { font-size: 0.81rem; font-weight: 600; color: var(--ink-dim); margin: 0 0 0.6rem; }
 

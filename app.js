@@ -101,16 +101,6 @@ function startOfWeekMonday(dateStr) {
   return addDays(dateStr, -mondayDow(dateStr));
 }
 
-// 1-indexed count of days from Jan 1 through dateStr, inclusive — used for
-// "this year" percentages so an early-January day doesn't get judged against
-// a full 365-day denominator.
-function dayOfYear(dateStr) {
-  const jan1 = ymd(yearOf(dateStr), 1, 1);
-  let days = 1, cursor = jan1;
-  while (cursor !== dateStr) { cursor = addDays(cursor, 1); days++; }
-  return days;
-}
-
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June",
   "July", "August", "September", "October", "November", "December"];
 
@@ -484,14 +474,35 @@ function countDryDaysInRange(data, fromDate, toDate) {
   return count;
 }
 
+// First day the user's data covers: their start date, or an earlier day if
+// they back-filled one before it.
+function trackingStart(data) {
+  let start = data.startedOn;
+  for (const d of Object.keys(data.days)) if (compareDateStr(d, start) < 0) start = d;
+  return start;
+}
+
+// Dry days and percentage for the window [periodStart, today]. The
+// denominator only counts days since tracking began (so a mid-year start
+// isn't judged against January), and counts today only once it's logged —
+// an undecided today shouldn't drag the percentage down.
+function computeDryDaysSince(data, today, periodStart) {
+  const start = trackingStart(data);
+  const from = compareDateStr(start, periodStart) > 0 ? start : periodStart;
+  if (compareDateStr(from, today) > 0) return { dry: 0, pct: 0 };
+  const dry = countDryDaysInRange(data, from, today);
+  let days = 0;
+  for (let cursor = from; compareDateStr(cursor, today) < 0 && days < 400; cursor = addDays(cursor, 1)) days++;
+  if (today in data.days) days++;
+  return { dry, pct: days > 0 ? Math.round((dry / days) * 100) : 0 };
+}
+
 function computeDryDaysThisMonth(data, today) {
-  const from = ymd(yearOf(today), monthOf(today), 1);
-  return countDryDaysInRange(data, from, today);
+  return computeDryDaysSince(data, today, ymd(yearOf(today), monthOf(today), 1));
 }
 
 function computeDryDaysThisYear(data, today) {
-  const from = ymd(yearOf(today), 1, 1);
-  return countDryDaysInRange(data, from, today);
+  return computeDryDaysSince(data, today, ymd(yearOf(today), 1, 1));
 }
 
 // Trailing N-day (today back N-1 days) total drinks / N, one decimal.
@@ -539,7 +550,7 @@ function computeUnloggedDays(data, today) {
   const yesterday = addDays(today, -1);
   let unlogged = 0;
   let tracked = 0;
-  let cursor = data.startedOn;
+  let cursor = trackingStart(data);
   while (compareDateStr(cursor, yesterday) <= 0 && tracked < 20000) {
     if (!(cursor in data.days)) unlogged++;
     cursor = addDays(cursor, 1);
@@ -589,7 +600,8 @@ function renderHome() {
   const streak = computeDryStreak(data, today);
   const longest = computeLongestStreakEver(data, today);
   const monthTotal = computeMonthTotal(data, today);
-  $("stat-streak").textContent = `${streak}-day (best ${longest})`;
+  $("stat-streak").textContent = `${streak} day${streak === 1 ? "" : "s"}`;
+  $("stat-streak-best").textContent = `(best ${longest})`;
   $("stat-month-total").textContent = `${monthTotal}`;
 
   renderCatchupBanner(data, today);
@@ -841,20 +853,40 @@ $("btn-month-next").addEventListener("click", () => goToMonth(1));
 function renderMoreStats(data, today) {
   const dryMonth = computeDryDaysThisMonth(data, today);
   const dryYear = computeDryDaysThisYear(data, today);
-  const monthPct = Math.round((dryMonth / dayOfMonthOf(today)) * 100);
-  const yearPct = Math.round((dryYear / dayOfYear(today)) * 100);
+  $("stat-dry-month").textContent = String(dryMonth.dry);
+  $("stat-dry-month-pct").textContent = `(${dryMonth.pct}%)`;
+  $("stat-dry-year").textContent = String(dryYear.dry);
+  $("stat-dry-year-pct").textContent = `(${dryYear.pct}%)`;
 
-  $("stat-dry-month").textContent = String(dryMonth);
-  $("stat-dry-month-pct").textContent = `(${monthPct}%)`;
-  $("stat-dry-year").textContent = String(dryYear);
-  $("stat-dry-year-pct").textContent = `(${yearPct}%)`;
   $("stat-avg7").textContent = computeRollingAverage(data, today, 7).toFixed(1);
-  $("stat-avg30").textContent = computeRollingAverage(data, today, 30).toFixed(1);
-  $("stat-longest-ever").textContent = String(computeLongestStreakEver(data, today));
+  const avg30 = computeRollingAverage(data, today, 30);
+  $("stat-avg30").textContent = avg30.toFixed(1);
+
+  // Arrow vs the prior 30 days (the trend chart's ghost line) — only once
+  // that whole window is tracked, so a partial period isn't compared as if
+  // its pre-start days were all zero.
+  const trend = $("stat-avg30-trend");
+  const priorEnd = addDays(today, -30);
+  if (compareDateStr(addDays(priorEnd, -29), trackingStart(data)) >= 0) {
+    const prior = computeRollingAverage(data, priorEnd, 30);
+    const dir = avg30 > prior ? "up" : avg30 < prior ? "down" : "same";
+    trend.textContent = dir === "up" ? "↑ vs prior 30" : dir === "down" ? "↓ vs prior 30" : "= prior 30";
+    trend.className = `stat-row-trend is-${dir}`;
+    trend.title = `Prior 30 days: ${prior.toFixed(1)} / day`;
+    trend.classList.remove("hidden");
+  } else {
+    trend.classList.add("hidden");
+  }
 
   const { unlogged, tracked } = computeUnloggedDays(data, today);
-  $("stat-unlogged").textContent = String(unlogged);
-  $("stat-unlogged-pct").textContent = `(${tracked > 0 ? Math.round((unlogged / tracked) * 100) : 0}%)`;
+  const note = $("stat-unlogged-note");
+  if (unlogged > 0) {
+    const pct = tracked > 0 ? Math.round((unlogged / tracked) * 100) : 0;
+    note.textContent = `${unlogged} day${unlogged === 1 ? "" : "s"} not logged (${pct}%) — counted as not alcohol-free and as zero drinks.`;
+    note.classList.remove("hidden");
+  } else {
+    note.classList.add("hidden");
+  }
 
   renderTrendChart(computeTrend30(data, today), computeTrend30(data, today, 30));
   renderBarChart(computeMonthly6(data, today));

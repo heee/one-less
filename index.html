@@ -150,38 +150,37 @@
       <div class="more-stats-header">
         <h2 class="section-title">Statistics</h2>
       </div>
-      <div class="stat-row">
-        <span>Current streak</span>
-        <span id="stat-streak" class="stat-row-value">0-day (best 0)</span>
+      <div class="stat-group">
+        <h3 class="stat-group-title">Alcohol-free</h3>
+        <div class="stat-row">
+          <span>Current streak</span>
+          <span><span id="stat-streak" class="stat-row-value">0 days</span><span id="stat-streak-best" class="stat-row-pct">(best 0)</span></span>
+        </div>
+        <div class="stat-row">
+          <span>Alcohol-free days this month</span>
+          <span><span id="stat-dry-month" class="stat-row-value">0</span><span id="stat-dry-month-pct" class="stat-row-pct">(0%)</span></span>
+        </div>
+        <div class="stat-row">
+          <span>Alcohol-free days this year</span>
+          <span><span id="stat-dry-year" class="stat-row-value">0</span><span id="stat-dry-year-pct" class="stat-row-pct">(0%)</span></span>
+        </div>
       </div>
-      <div class="stat-row">
-        <span>Drinks logged this month</span>
-        <span id="stat-month-total" class="stat-row-value">0</span>
+      <div class="stat-group">
+        <h3 class="stat-group-title">Recent drinking</h3>
+        <div class="stat-row">
+          <span>7-day average</span>
+          <span><span id="stat-avg7" class="stat-row-value">0.0</span><span class="stat-row-pct">/ day</span></span>
+        </div>
+        <div class="stat-row">
+          <span>30-day average</span>
+          <span><span id="stat-avg30" class="stat-row-value">0.0</span><span class="stat-row-pct">/ day</span><span id="stat-avg30-trend" class="stat-row-trend hidden"></span></span>
+        </div>
+        <div class="stat-row">
+          <span>Drinks this month</span>
+          <span id="stat-month-total" class="stat-row-value">0</span>
+        </div>
       </div>
-      <div class="stat-row">
-        <span>Alcohol-free days this month</span>
-        <span><span id="stat-dry-month" class="stat-row-value">0</span><span id="stat-dry-month-pct" class="stat-row-pct">(0%)</span></span>
-      </div>
-      <div class="stat-row">
-        <span>Alcohol-free days this year</span>
-        <span><span id="stat-dry-year" class="stat-row-value">0</span><span id="stat-dry-year-pct" class="stat-row-pct">(0%)</span></span>
-      </div>
-      <div class="stat-row">
-        <span>7-day average</span>
-        <span id="stat-avg7" class="stat-row-value">0.0</span>
-      </div>
-      <div class="stat-row">
-        <span>30-day average</span>
-        <span id="stat-avg30" class="stat-row-value">0.0</span>
-      </div>
-      <div class="stat-row">
-        <span>Longest streak ever</span>
-        <span id="stat-longest-ever" class="stat-row-value">0</span>
-      </div>
-      <div class="stat-row">
-        <span>Days not logged</span>
-        <span><span id="stat-unlogged" class="stat-row-value">0</span><span id="stat-unlogged-pct" class="stat-row-pct">(0%)</span></span>
-      </div>
+      <p id="stat-unlogged-note" class="stat-footnote hidden"></p>
     </div>
 
     <div class="chart-card">

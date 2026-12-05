@@ -25,6 +25,7 @@
   --clay-bg: #F1E2D6;        /* drink-count chip */
   --clay-text: #8A5F44;
 
+  --warn: #C9962E;           /* muted amber — goal ring when off track */
   --danger: #A85C43;         /* muted rust — never saturated red */
   --danger-soft: #F1E1DA;
 

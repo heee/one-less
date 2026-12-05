@@ -595,9 +595,12 @@ function renderHome() {
 
 const s = (n) => (n === 1 ? "" : "s");
 
-function setGoalCard(fraction, ringValue, title, sub) {
+// `offTrack` swaps the ring's sage fill for amber — used for behind-pace,
+// goal-out-of-reach, above-pace and over-budget states.
+function setGoalCard(fraction, ringValue, title, sub, offTrack = false) {
   const deg = fraction * 360;
-  $("goal-ring").style.background = `conic-gradient(var(--accent) 0deg ${deg}deg, var(--border) ${deg}deg 360deg)`;
+  const color = offTrack ? "var(--warn)" : "var(--accent)";
+  $("goal-ring").style.background = `conic-gradient(${color} 0deg ${deg}deg, var(--border) ${deg}deg 360deg)`;
   $("goal-ring-value").textContent = ringValue;
   $("goal-text-title").textContent = title;
   $("goal-text-sub").textContent = sub;
@@ -617,13 +620,14 @@ function renderGoalCard(data, today) {
 // a blanket "on pace" that's wrong for most of these.
 function renderGoalCardDryDays(data, today) {
   const p = computeWeekGoalProgress(data, today);
-  let title, sub;
+  let title, sub, offTrack = false;
 
   if (p.met >= p.goal) {
     title = "Goal met this week";
     sub = `You've logged ${p.met} alcohol-free day${s(p.met)} — nice work.`;
   } else if (p.maxPossibleMet < p.goal) {
     title = "This week's goal is behind";
+    offTrack = true;
     sub = `${p.met} of ${p.goal} logged this week. There's always next week.`;
   } else if (p.decidedDaysSoFar === 0) {
     title = "New week, fresh start";
@@ -633,10 +637,11 @@ function renderGoalCardDryDays(data, today) {
     sub = `${p.remaining} more alcohol-free day${s(p.remaining)} to hit your goal.`;
   } else {
     title = "Behind pace, still possible";
+    offTrack = true;
     sub = `Log ${p.remaining} more in the ${p.remainingOpportunities} day${s(p.remainingOpportunities)} left to hit your goal.`;
   }
 
-  setGoalCard(p.fraction, `${p.met}/${p.goal}`, title, sub);
+  setGoalCard(p.fraction, `${p.met}/${p.goal}`, title, sub, offTrack);
 }
 
 // Four states, checked in order: already over budget (unrecoverable this
@@ -645,10 +650,11 @@ function renderGoalCardDryDays(data, today) {
 // full ring means the budget is used up, not that the goal was hit.
 function renderGoalCardBudget(data, today) {
   const p = computeWeekBudgetProgress(data, today);
-  let title, sub;
+  let title, sub, offTrack = false;
 
   if (p.overBudget) {
     title = "Over budget this week";
+    offTrack = true;
     sub = `You've logged ${p.used} of ${p.budget} drinks — ${p.used - p.budget} over.`;
   } else if (p.weekSettled) {
     title = "Budget met this week";
@@ -661,10 +667,11 @@ function renderGoalCardBudget(data, today) {
     sub = `${p.remaining} drink${s(p.remaining)} left in your budget, ${p.remainingOpportunities} day${s(p.remainingOpportunities)} to go.`;
   } else {
     title = "Above pace this week";
+    offTrack = true;
     sub = `${p.remaining} drink${s(p.remaining)} left — pace it out over the ${p.remainingOpportunities} day${s(p.remainingOpportunities)} left.`;
   }
 
-  setGoalCard(p.fraction, `${p.used}/${p.budget}`, title, sub);
+  setGoalCard(p.fraction, `${p.used}/${p.budget}`, title, sub, offTrack);
 }
 
 // Three states: target reached, streak still at zero, or building toward

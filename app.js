@@ -858,25 +858,8 @@ function renderMoreStats(data, today) {
   $("stat-dry-year").textContent = String(dryYear.dry);
   $("stat-dry-year-pct").textContent = `(${dryYear.pct}%)`;
 
-  $("stat-avg7").textContent = computeRollingAverage(data, today, 7).toFixed(1);
-  const avg30 = computeRollingAverage(data, today, 30);
-  $("stat-avg30").textContent = avg30.toFixed(1);
-
-  // Arrow vs the prior 30 days (the trend chart's ghost line) — only once
-  // that whole window is tracked, so a partial period isn't compared as if
-  // its pre-start days were all zero.
-  const trend = $("stat-avg30-trend");
-  const priorEnd = addDays(today, -30);
-  if (compareDateStr(addDays(priorEnd, -29), trackingStart(data)) >= 0) {
-    const prior = computeRollingAverage(data, priorEnd, 30);
-    const dir = avg30 > prior ? "up" : avg30 < prior ? "down" : "same";
-    trend.textContent = dir === "up" ? "↑ vs prior 30" : dir === "down" ? "↓ vs prior 30" : "= prior 30";
-    trend.className = `stat-row-trend is-${dir}`;
-    trend.title = `Prior 30 days: ${prior.toFixed(1)} / day`;
-    trend.classList.remove("hidden");
-  } else {
-    trend.classList.add("hidden");
-  }
+  renderAverageWithTrend(data, today, 7, "stat-avg7", "stat-avg7-trend");
+  renderAverageWithTrend(data, today, 30, "stat-avg30", "stat-avg30-trend");
 
   const { unlogged, tracked } = computeUnloggedDays(data, today);
   const note = $("stat-unlogged-note");
@@ -890,6 +873,25 @@ function renderMoreStats(data, today) {
 
   renderTrendChart(computeTrend30(data, today), computeTrend30(data, today, 30));
   renderBarChart(computeMonthly6(data, today));
+}
+
+// Rolling N-day average plus an arrow vs the N days before it — shown only
+// once that whole prior window is tracked, so a partial period isn't
+// compared as if its pre-start days were all zero.
+function renderAverageWithTrend(data, today, days, valueId, trendId) {
+  const avg = computeRollingAverage(data, today, days);
+  $(valueId).textContent = avg.toFixed(1);
+  const trend = $(trendId);
+  const priorEnd = addDays(today, -days);
+  if (compareDateStr(addDays(priorEnd, -(days - 1)), trackingStart(data)) < 0) {
+    trend.classList.add("hidden");
+    return;
+  }
+  const prior = computeRollingAverage(data, priorEnd, days);
+  const dir = avg > prior ? "up" : avg < prior ? "down" : "same";
+  trend.textContent = dir === "up" ? `↑ vs prior ${days}` : dir === "down" ? `↓ vs prior ${days}` : `= prior ${days}`;
+  trend.className = `stat-row-trend is-${dir}`;
+  trend.title = `Prior ${days} days: ${prior.toFixed(1)} / day`;
 }
 
 // Catmull-Rom-to-Bezier smoothing, with control points clamped to the plot's

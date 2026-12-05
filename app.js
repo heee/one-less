@@ -494,19 +494,24 @@ function computeDryDaysThisYear(data, today) {
   return countDryDaysInRange(data, from, today);
 }
 
-// Trailing 7-day (today back 6 days) total drinks / 7, one decimal.
-function computeRollingAverage7(data, today) {
+// Trailing N-day (today back N-1 days) total drinks / N, one decimal.
+function computeRollingAverage(data, today, days) {
   let total = 0;
-  for (let i = 0; i < 7; i++) total += dayTotal(data.days[addDays(today, -i)]);
-  return Math.round((total / 7) * 10) / 10;
+  for (let i = 0; i < days; i++) total += dayTotal(data.days[addDays(today, -i)]);
+  return Math.round((total / days) * 10) / 10;
 }
 
-// Last 30 days of daily drink totals, oldest first, for the trend chart.
-function computeTrend30(data, today) {
+// 30 days of daily drink totals ending `offset` days before today, oldest
+// first. offset 0 is the trend chart's current window; offset 30 is the
+// prior window drawn as its ghost line. `tracked` is false for days before
+// the user started (and never logged), so the ghost doesn't draw a fake
+// run of zeros for a period that predates the app.
+function computeTrend30(data, today, offset = 0) {
   const points = [];
   for (let i = 29; i >= 0; i--) {
-    const d = addDays(today, -i);
-    points.push({ date: d, total: dayTotal(data.days[d]) });
+    const d = addDays(today, -(i + offset));
+    const tracked = compareDateStr(d, data.startedOn) >= 0 || d in data.days;
+    points.push({ date: d, total: dayTotal(data.days[d]), tracked });
   }
   return points;
 }
@@ -843,14 +848,15 @@ function renderMoreStats(data, today) {
   $("stat-dry-month-pct").textContent = `(${monthPct}%)`;
   $("stat-dry-year").textContent = String(dryYear);
   $("stat-dry-year-pct").textContent = `(${yearPct}%)`;
-  $("stat-avg7").textContent = computeRollingAverage7(data, today).toFixed(1);
+  $("stat-avg7").textContent = computeRollingAverage(data, today, 7).toFixed(1);
+  $("stat-avg30").textContent = computeRollingAverage(data, today, 30).toFixed(1);
   $("stat-longest-ever").textContent = String(computeLongestStreakEver(data, today));
 
   const { unlogged, tracked } = computeUnloggedDays(data, today);
   $("stat-unlogged").textContent = String(unlogged);
   $("stat-unlogged-pct").textContent = `(${tracked > 0 ? Math.round((unlogged / tracked) * 100) : 0}%)`;
 
-  renderTrendChart(computeTrend30(data, today));
+  renderTrendChart(computeTrend30(data, today), computeTrend30(data, today, 30));
   renderBarChart(computeMonthly6(data, today));
 }
 
@@ -876,12 +882,14 @@ function smoothSvgPath(pts, yMin, yMax) {
   return d;
 }
 
-function renderTrendChart(points) {
+// `prior` is the 30 days before `points`, drawn index-aligned behind the
+// current line as a faint ghost so the two periods compare day-for-day.
+// Only the tracked tail of the prior window is drawn.
+function renderTrendChart(points, prior) {
   const values = points.map((point) => point.total);
-  const average = values.reduce((sum, value) => sum + value, 0) / (values.length || 1);
-  const last7 = values.slice(-7);
-  const average7 = last7.reduce((sum, value) => sum + value, 0) / (last7.length || 1);
-  const max = Math.max(1, average, ...values);
+  const firstTracked = prior.findIndex((point) => point.tracked);
+  const ghostValues = firstTracked === -1 ? [] : prior.slice(firstTracked).map((point) => point.total);
+  const max = Math.max(1, ...values, ...ghostValues);
   const w = 320, h = 104;
   const topPad = 12, bottomPad = 25;
   const plotH = h - topPad - bottomPad;
@@ -890,6 +898,9 @@ function renderTrendChart(points) {
   const yFor = (v) => max > 0 ? topPad + plotH - (v / max) * plotH : h - bottomPad;
   const linePoints = values.map((v, i) => [i * stepX, yFor(v)]);
   const smoothPath = smoothSvgPath(linePoints, topPad, h - bottomPad);
+  const ghostPath = ghostValues.length > 1
+    ? smoothSvgPath(ghostValues.map((v, i) => [(i + firstTracked) * stepX, yFor(v)]), topPad, h - bottomPad)
+    : "";
 
   const lastIdx = values.length - 1;
   const isPeak = (i) => {
@@ -924,17 +935,16 @@ function renderTrendChart(points) {
     const anchor = position === 0 ? "start" : idx === lastIdx ? "end" : "middle";
     return `<text class="trend-date-label" x="${(idx * stepX).toFixed(1)}" y="${h - 3}" text-anchor="${anchor}">${label}</text>`;
   }).join("");
-  const avgY = yFor(average).toFixed(1);
+  const sum = (arr) => arr.reduce((total, v) => total + v, 0);
 
   $("trend-chart").innerHTML = `
     <div class="trend-legend">
-      <span><i class="legend-line daily"></i>Daily</span>
-      <span><i class="legend-line average"></i>30-day avg (${average.toFixed(1)})</span>
-      <span><i class="legend-line average-7"></i>7-day avg (${average7.toFixed(1)})</span>
+      <span><i class="legend-line daily"></i>Current (${sum(values)})</span>
+      ${ghostPath ? `<span><i class="legend-line ghost"></i>Prior 30 days (${sum(ghostValues)})</span>` : ""}
     </div>
-    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-label="Daily drinks and 30-day average">
+    <svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg" aria-label="Daily drinks, last 30 days vs. the prior 30 days">
       <line x1="0" y1="${h - bottomPad}" x2="${w}" y2="${h - bottomPad}" stroke="var(--divider)" stroke-width="1" />
-      <line x1="0" y1="${avgY}" x2="${w}" y2="${avgY}" stroke="var(--clay-text)" stroke-width="1.6" stroke-dasharray="5 4" />
+      ${ghostPath ? `<path class="trend-ghost" d="${ghostPath}" />` : ""}
       <path d="${smoothPath}" fill="none" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" />
       ${markers}
       ${dateLabels}

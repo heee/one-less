@@ -562,8 +562,15 @@ button { cursor: pointer; }
 }
 .trend-legend span { display: inline-flex; align-items: center; gap: 0.3rem; }
 .legend-line { width: 16px; height: 0; border-top: 2px solid var(--accent); }
-.legend-line.average { border-top-color: var(--clay-text); border-top-style: dashed; }
-.legend-line.average-7 { border-top-color: var(--ink-faint); border-top-style: dotted; }
+.legend-line.ghost { border-top-color: var(--ink-faint); opacity: 0.5; }
+.trend-ghost {
+  fill: none;
+  stroke: var(--ink-faint);
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.4;
+}
 
 .bar-chart {
   display: flex;

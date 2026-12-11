@@ -888,10 +888,21 @@ function renderAverageWithTrend(data, today, days, valueId, trendId) {
     return;
   }
   const prior = computeRollingAverage(data, priorEnd, days);
-  const dir = avg > prior ? "up" : avg < prior ? "down" : "same";
-  trend.textContent = dir === "up" ? `↑ vs prior ${days}` : dir === "down" ? `↓ vs prior ${days}` : `= prior ${days}`;
+  // Percent change from unrounded window totals (equal-length windows, so
+  // totals compare the same as averages). From a zero prior there's no
+  // meaningful percentage, so it just reads "up from 0".
+  let currentTotal = 0, priorTotal = 0;
+  for (let i = 0; i < days; i++) {
+    currentTotal += dayTotal(data.days[addDays(today, -i)]);
+    priorTotal += dayTotal(data.days[addDays(priorEnd, -i)]);
+  }
+  const dir = currentTotal > priorTotal ? "up" : currentTotal < priorTotal ? "down" : "same";
+  const pct = priorTotal > 0 ? Math.round((Math.abs(currentTotal - priorTotal) / priorTotal) * 100) : null;
+  trend.textContent = dir === "same" ? "no change"
+    : pct === null ? "↑ from 0"
+    : `${dir === "up" ? "↑" : "↓"} ${pct}%`;
   trend.className = `stat-row-trend is-${dir}`;
-  trend.title = `Prior ${days} days: ${prior.toFixed(1)} / day`;
+  trend.title = `vs prior ${days} days: ${prior.toFixed(1)} / day`;
 }
 
 // Catmull-Rom-to-Bezier smoothing, with control points clamped to the plot's

@@ -755,13 +755,29 @@ function renderCalendar(data) {
     grid.appendChild(blank);
   }
 
+  // Dry-days goal only: a Mon–Sun week that reached the weekly goal stars
+  // each of its alcohol-free days. Judged against the current goal setting
+  // (past goals aren't stored), and a week can span two months.
+  const goalMetByWeek = new Map();
+  const weekGoalMet = data.settings.goalType === "dryDays"
+    ? (dateStr) => {
+      const weekStart = startOfWeekMonday(dateStr);
+      if (!goalMetByWeek.has(weekStart)) {
+        goalMetByWeek.set(weekStart, countDryDaysInRange(data, weekStart, addDays(weekStart, 6)) >= data.settings.weeklyGoal);
+      }
+      return goalMetByWeek.get(weekStart);
+    }
+    : () => false;
+
   for (let day = 1; day <= totalDays; day++) {
     const dateStr = ymd(state.viewYear, state.viewMonth, day);
-    grid.appendChild(buildCalTile(data, dateStr, today, day));
+    grid.appendChild(buildCalTile(data, dateStr, today, day, weekGoalMet));
   }
 }
 
-function buildCalTile(data, dateStr, today, dayNum) {
+const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z"/></svg>';
+
+function buildCalTile(data, dateStr, today, dayNum, weekGoalMet) {
   const tile = document.createElement("button");
   tile.type = "button";
   tile.className = "cal-tile";
@@ -781,6 +797,13 @@ function buildCalTile(data, dateStr, today, dayNum) {
 
   if (entry && entry.drinks.length === 0) {
     tile.classList.add("is-dry");
+    if (weekGoalMet(dateStr)) {
+      const star = document.createElement("span");
+      star.className = "cal-tile-star";
+      star.innerHTML = STAR_SVG;
+      tile.appendChild(star);
+      tile.setAttribute("aria-label", `${dayNum}, alcohol-free, weekly goal met`);
+    }
   } else if (entry) {
     tile.classList.add("is-drink");
     const badge = document.createElement("span");

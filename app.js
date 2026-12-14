@@ -497,6 +497,28 @@ function computeDryDaysSince(data, today, periodStart) {
   return { dry, pct: days > 0 ? Math.round((dry / days) * 100) : 0 };
 }
 
+// Mon–Sun weeks that reached the dry-days goal (same rule as the calendar
+// stars). Counts every full week since tracking began — a partial first
+// week is skipped, since it couldn't fairly reach the goal — and the
+// current week only once it's already met, so an unfinished week never
+// counts against the user.
+function computeWeeklyGoalRecord(data, today) {
+  const goal = data.settings.weeklyGoal;
+  const start = trackingStart(data);
+  let weekStart = mondayDow(start) === 0 ? start : addDays(startOfWeekMonday(start), 7);
+  const currentWeek = startOfWeekMonday(today);
+  let met = 0, total = 0;
+  while (compareDateStr(weekStart, currentWeek) <= 0 && total < 2000) {
+    const ok = countDryDaysInRange(data, weekStart, addDays(weekStart, 6)) >= goal;
+    if (weekStart !== currentWeek || ok) {
+      total++;
+      if (ok) met++;
+    }
+    weekStart = addDays(weekStart, 7);
+  }
+  return { met, total };
+}
+
 function computeDryDaysThisMonth(data, today) {
   return computeDryDaysSince(data, today, ymd(yearOf(today), monthOf(today), 1));
 }
@@ -887,6 +909,16 @@ function renderMoreStats(data, today) {
   $("stat-dry-month-pct").textContent = `(${dryMonth.pct}%)`;
   $("stat-dry-year").textContent = String(dryYear.dry);
   $("stat-dry-year-pct").textContent = `(${dryYear.pct}%)`;
+
+  const goalRow = $("stat-goal-weeks-row");
+  if (data.settings.goalType === "dryDays") {
+    const { met, total } = computeWeeklyGoalRecord(data, today);
+    $("stat-goal-weeks").textContent = total > 0 ? `${met} of ${total} week${total === 1 ? "" : "s"}` : "—";
+    $("stat-goal-weeks-pct").textContent = total > 0 ? `(${Math.round((met / total) * 100)}%)` : "";
+    goalRow.classList.remove("hidden");
+  } else {
+    goalRow.classList.add("hidden");
+  }
 
   renderAverageWithTrend(data, today, 7, "stat-avg7", "stat-avg7-trend");
   renderAverageWithTrend(data, today, 30, "stat-avg30", "stat-avg30-trend");

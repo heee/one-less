@@ -775,7 +775,14 @@ function renderCalendar(data) {
   }
 }
 
-const STAR_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z"/></svg>';
+// Gold star: gradient body + darker rim for a bezel edge, and a smaller
+// inner star with a white-to-clear sheen for the raised highlight. The
+// gradients live once in index.html (#ol-star-gold / #ol-star-sheen).
+const STAR_PATH = "M12 2.8l2.8 5.7 6.3.9-4.55 4.43 1.07 6.27L12 17.14 6.38 20.1l1.07-6.27L2.9 9.4l6.3-.9z";
+const STAR_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true">
+  <path class="star-body" d="${STAR_PATH}"/>
+  <path class="star-sheen" d="${STAR_PATH}" transform="translate(12 11.6) scale(0.62) translate(-12 -11.6)"/>
+</svg>`;
 
 function buildCalTile(data, dateStr, today, dayNum, weekGoalMet) {
   const tile = document.createElement("button");

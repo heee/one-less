@@ -22,6 +22,21 @@
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- Shared gradients for the calendar's goal-week star. Zero-size rather
+       than display:none, which breaks url(#id) paint refs in Safari. -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <linearGradient id="ol-star-gold" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FBE08A"/>
+        <stop offset="0.55" stop-color="#E2B33C"/>
+        <stop offset="1" stop-color="#B9861F"/>
+      </linearGradient>
+      <linearGradient id="ol-star-sheen" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#FFFFFF" stop-opacity="0.75"/>
+        <stop offset="0.6" stop-color="#FFFFFF" stop-opacity="0"/>
+      </linearGradient>
+    </defs>
+  </svg>
 
 <div id="app">
 

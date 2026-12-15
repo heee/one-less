@@ -2175,7 +2175,24 @@ function init() {
   }
 
   if ("serviceWorker" in navigator) {
-    navigator.serviceWorker.register("sw.js").catch(() => { /* ignore */ });
+    // An installed home-screen app is usually resumed rather than relaunched,
+    // so also check for a new version whenever it comes back to the
+    // foreground, and reload once the new worker takes over so the update
+    // shows without a second launch. Every edit is already saved to
+    // localStorage, so the reload loses nothing. Skipped on first install
+    // (no previous controller), where there's nothing stale to replace.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloading = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => {
+      if (!hadController || reloading) return;
+      reloading = true;
+      location.reload();
+    });
+    navigator.serviceWorker.register("sw.js").then((reg) => {
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible") reg.update().catch(() => {});
+      });
+    }).catch(() => { /* ignore */ });
   }
 }
 

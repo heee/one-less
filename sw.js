@@ -1,7 +1,7 @@
 // Minimal app-shell cache so the PWA opens instantly and installs cleanly.
 // This app makes no network requests of any kind at runtime — this worker
 // only ever serves the same-origin static shell from cache.
-const CACHE_NAME = "ol-shell-v46";
+const CACHE_NAME = "ol-shell-v47";
 const SHELL_FILES = [
   "./",
   "./index.html",
@@ -15,7 +15,13 @@ const SHELL_FILES = [
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_FILES)).then(() => self.skipWaiting())
+    // cache: "reload" bypasses the browser's HTTP cache. Without it, a new
+    // worker installed within GitHub Pages' 10-minute max-age can snapshot
+    // the *previous* app.js/style.css into the new cache and keep serving
+    // them until the next version bump.
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(SHELL_FILES.map((url) => new Request(url, { cache: "reload" }))))
+      .then(() => self.skipWaiting())
   );
 });
 

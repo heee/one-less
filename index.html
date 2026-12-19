@@ -230,37 +230,83 @@
       </div>
     </div>
 
-    <div class="insights-summary">
-      <div class="insights-period-row">
-        <p id="drinks-period-label" class="insights-period-label">Last 30 days</p>
-        <button id="btn-share-drinks" type="button" class="insights-share-btn" aria-label="Share these stats" title="Share">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M21 3 3 10.5l7 3 3 7L21 3Z"></path>
-            <path d="M21 3 10 14"></path>
-          </svg>
-        </button>
-      </div>
-      <div class="insights-total-row">
-        <div>
-          <strong id="drinks-total" class="insights-total">0</strong>
-          <span class="insights-total-unit">drinks</span>
-        </div>
-        <div class="insights-summary-stats">
-          <span><strong id="drinks-distinct-total">0</strong> different</span>
-          <span><strong id="drinks-named-total">0</strong> named · <strong id="drinks-named-percent">0%</strong></span>
-        </div>
-      </div>
-    </div>
-
-    <div id="drink-category-split" class="drink-category-split"></div>
-
-    <div class="category-section-head">
+    <div class="drinks-view-nav">
       <div>
-        <h2 class="section-title">By category</h2>
-        <p>Bars are scaled to the leading category. Tap to expand.</p>
+        <p id="drinks-view-title" class="drinks-view-title">Overview</p>
+        <p id="drinks-view-range" class="drinks-view-range"></p>
+      </div>
+      <div id="drinks-view-dots" class="drinks-view-dots" role="tablist" aria-label="Drink views"></div>
+    </div>
+
+    <div id="drinks-views" class="drinks-views">
+      <div class="drinks-view" data-view="overview" data-title="Overview">
+        <div class="insights-summary">
+          <div class="insights-period-row">
+            <p id="drinks-period-label" class="insights-period-label">Last 30 days</p>
+            <button id="btn-share-drinks" type="button" class="insights-share-btn" aria-label="Share these stats" title="Share">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 3 3 10.5l7 3 3 7L21 3Z"></path>
+                <path d="M21 3 10 14"></path>
+              </svg>
+            </button>
+          </div>
+          <div class="insights-total-row">
+            <div>
+              <strong id="drinks-total" class="insights-total">0</strong>
+              <span class="insights-total-unit">drinks</span>
+            </div>
+            <div class="insights-summary-stats">
+              <span><strong id="drinks-distinct-total">0</strong> different</span>
+              <span><strong id="drinks-named-total">0</strong> named · <strong id="drinks-named-percent">0%</strong></span>
+            </div>
+          </div>
+        </div>
+  
+        <div id="drink-category-split" class="drink-category-split"></div>
+  
+        <div class="category-section-head">
+          <div>
+            <h2 class="section-title">By category</h2>
+            <p>Bars are scaled to the leading category. Tap to expand.</p>
+          </div>
+        </div>
+        <div id="drink-category-stats" class="drink-category-stats"></div>
+      </div>
+
+      <div class="drinks-view" data-view="rhythm" data-title="Week rhythm" hidden>
+        <div class="chart-card">
+          <p id="rhythm-takeaway" class="view-takeaway"></p>
+          <div id="rhythm-chart" class="rhythm-chart"></div>
+          <div id="rhythm-legend" class="view-legend"></div>
+        </div>
+        <p class="view-footnote">Averages per logged day of each weekday. Unlogged days are left out.</p>
+      </div>
+
+      <div class="drinks-view" data-view="heavy" data-title="Heavy days" hidden>
+        <div class="chart-card">
+          <p id="heavy-takeaway" class="view-takeaway"></p>
+          <div id="heavy-chart" class="heavy-chart"></div>
+        </div>
+        <p class="view-footnote">Drinks per drinking day. Cutting heavier days usually matters more than lighter ones.</p>
+      </div>
+
+      <div class="drinks-view" data-view="mix" data-title="Mix over time" hidden>
+        <div class="chart-card">
+          <p id="mix-takeaway" class="view-takeaway"></p>
+          <div id="mix-chart" class="mix-chart"></div>
+          <div id="mix-legend" class="view-legend"></div>
+        </div>
+        <p class="view-footnote">Each column's share of drink types; the number above is its total.</p>
+      </div>
+
+      <div class="drinks-view" data-view="enjoyment" data-title="Enjoyment" hidden>
+        <div class="chart-card">
+          <p id="enjoy-takeaway" class="view-takeaway"></p>
+          <div id="enjoy-list" class="enjoy-list"></div>
+        </div>
+        <p class="view-footnote">Your most-logged drinks with how you rated them. Rate drinks with the thumbs when logging.</p>
       </div>
     </div>
-    <div id="drink-category-stats" class="drink-category-stats"></div>
   </section>
 
   <!-- ============ SCREEN: SETTINGS ============ -->

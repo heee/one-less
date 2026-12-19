@@ -43,6 +43,7 @@ const state = {
   lastShareMessage: null,
   deleteAllArmed: false,
   statsPeriod: "all",
+  drinksView: 0,
   newNameSlots: new Set(),
 };
 
@@ -1812,6 +1813,7 @@ function renderDrinkInsights() {
   $("drinks-named-percent").textContent = stats.total ? `${Math.round((stats.named / stats.total) * 100)}%` : "0%";
 
   renderCategorySplit(stats);
+  renderDrinkViews(getData(), stats.from, stats.today);
 
   const container = $("drink-category-stats");
   container.innerHTML = "";
@@ -1868,7 +1870,373 @@ function renderDrinkInsights() {
     });
     container.appendChild(card);
   }
+  showDrinkView(state.drinksView);
 }
+
+// ------------------- drink insight views (swipeable) -------------------
+// "Your drinks" has several swipeable views over the same period: the
+// Overview above, plus four charts that each answer one question. All of
+// them follow the A/W/M/Q/Y period picker.
+
+const DRINK_VIEWS = ["overview", "rhythm", "heavy", "mix", "enjoyment"];
+const WEEKDAY_SHORT = ["M", "T", "W", "T", "F", "S", "S"];
+const WEEKDAY_PLURAL = ["Mondays", "Tuesdays", "Wednesdays", "Thursdays", "Fridays", "Saturdays", "Sundays"];
+const MONTH_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+function drinkTypeById(id) { return DRINK_TYPES.find((t) => t.id === id); }
+
+function forEachDayInRange(from, to, fn) {
+  let guard = 0;
+  for (let d = from; compareDateStr(d, to) <= 0 && guard < 20000; d = addDays(d, 1), guard++) fn(d);
+}
+
+// Legend of only the types that appear in `byType` totals, biggest first.
+function renderTypeLegend(el, byType) {
+  const present = DRINK_TYPES.filter((t) => byType[t.id] > 0).sort((a, b) => byType[b.id] - byType[a.id]);
+  el.innerHTML = present.map((t) => `
+    <span class="view-legend-item"><span class="split-swatch" style="--category-color:${t.color}"></span>${escapeHtml(t.label)}</span>`).join("");
+}
+
+// Stacked segments (bottom-up in DRINK_TYPES order) for one column.
+function stackSegments(byType, scale) {
+  return DRINK_TYPES.filter((t) => byType[t.id] > 0).map((t) =>
+    `<span class="stack-seg" style="height:${(byType[t.id] * scale).toFixed(2)}%;background:${t.color}" title="${escapeHtml(t.label)}: ${byType[t.id]}"></span>`
+  ).join("");
+}
+
+function leadingType(byType) {
+  let best = null;
+  for (const t of DRINK_TYPES) if (byType[t.id] > 0 && (!best || byType[t.id] > byType[best.id])) best = t;
+  return best;
+}
+
+// --- Week rhythm: average drinks per weekday, split by type, plus how often
+// each weekday is alcohol-free. Only logged days count, so an unlogged
+// Friday doesn't read as a dry one.
+function computeWeekRhythm(data, from, today) {
+  const rows = Array.from({ length: 7 }, () => ({ logged: 0, dry: 0, total: 0, byType: {} }));
+  forEachDayInRange(from, today, (d) => {
+    const entry = data.days[d];
+    if (!entry) return;
+    const row = rows[mondayDow(d)];
+    row.logged++;
+    if (entry.drinks.length === 0) row.dry++;
+    for (const x of entry.drinks) {
+      row.total += x.count;
+      row.byType[x.type] = (row.byType[x.type] || 0) + x.count;
+    }
+  });
+  return rows;
+}
+
+function renderWeekRhythm(data, from, today) {
+  const rows = computeWeekRhythm(data, from, today);
+  const avgs = rows.map((r) => (r.logged ? r.total / r.logged : 0));
+  const maxAvg = Math.max(...avgs);
+  const allTypes = {};
+  rows.forEach((r) => { for (const [k, v] of Object.entries(r.byType)) allTypes[k] = (allTypes[k] || 0) + v; });
+
+  const cols = rows.map((r, i) => {
+    const avg = avgs[i];
+    // Column height is the weekday's average vs the tallest; segments
+    // split that column by each type's share of the weekday's drinks.
+    return `
+      <div class="vcol">
+        <div class="vcol-track">
+          <div class="vcol-stack" style="height:${maxAvg > 0 ? ((avg / maxAvg) * 100).toFixed(2) : 0}%">
+            <span class="vcol-value">${r.logged ? avg.toFixed(1) : "–"}</span>
+            <div class="vcol-bars">${r.total ? stackSegments(r.byType, 100 / r.total) : ""}</div>
+          </div>
+        </div>
+        <span class="vcol-label">${WEEKDAY_SHORT[i]}</span>
+      </div>`;
+  }).join("");
+
+  const dryRow = rows.map((r) => `<span>${r.logged ? `${Math.round((r.dry / r.logged) * 100)}%` : "–"}</span>`).join("");
+
+  $("rhythm-chart").innerHTML = `
+    <div class="vcols">${cols}</div>
+    <p class="rhythm-dry-caption">Alcohol-free</p>
+    <div class="rhythm-dry-row">${dryRow}</div>`;
+  renderTypeLegend($("rhythm-legend"), allTypes);
+
+  const sentences = [];
+  if (maxAvg > 0) {
+    const top = avgs.indexOf(maxAvg);
+    const lead = leadingType(rows[top].byType);
+    const leadPct = lead ? Math.round((rows[top].byType[lead.id] / rows[top].total) * 100) : 0;
+    sentences.push(`${WEEKDAY_PLURAL[top]} average ${maxAvg.toFixed(1)} drinks${lead ? `, mostly ${lead.label.toLocaleLowerCase()} (${leadPct}%)` : ""}.`);
+  }
+  const dryRates = rows.map((r) => (r.logged ? r.dry / r.logged : -1));
+  const bestDry = Math.max(...dryRates);
+  if (bestDry > 0) {
+    // Name every weekday tied for most alcohol-free, not just the first.
+    const tied = WEEKDAY_PLURAL.filter((_, i) => dryRates[i] === bestDry);
+    const names = tied.length > 1 ? `${tied.slice(0, -1).join(", ")} and ${tied[tied.length - 1]}` : tied[0];
+    sentences.push(bestDry === 1
+      ? `${names} ${tied.length > 1 ? "have" : "has"} always been alcohol-free.`.replace(/^(\w+days) has/, "$1 have")
+      : `${names} are alcohol-free ${Math.round(bestDry * 100)}% of the time.`);
+  }
+  $("rhythm-takeaway").textContent = sentences.join(" ") || "Nothing logged in this period yet.";
+}
+
+// --- Heavy days: how many drinks on the days you drink.
+const HEAVY_BUCKETS = [
+  { label: "1 drink", min: 1, max: 1, color: "#A9BFAF" },
+  { label: "2 drinks", min: 2, max: 2, color: "var(--accent)" },
+  { label: "3 drinks", min: 3, max: 3, color: "var(--warn)" },
+  { label: "4+ drinks", min: 4, max: Infinity, color: "var(--danger)" },
+];
+
+function renderHeavyDays(data, from, today) {
+  const counts = HEAVY_BUCKETS.map(() => 0);
+  let drinkingDays = 0, dryDays = 0, heaviest = null;
+  forEachDayInRange(from, today, (d) => {
+    const entry = data.days[d];
+    if (!entry) return;
+    const total = dayTotal(entry);
+    if (total === 0) { dryDays++; return; }
+    drinkingDays++;
+    counts[HEAVY_BUCKETS.findIndex((b) => total >= b.min && total <= b.max)]++;
+    if (!heaviest || total > heaviest.total) heaviest = { date: d, total };
+  });
+  const maxCount = Math.max(1, ...counts);
+
+  $("heavy-chart").innerHTML = HEAVY_BUCKETS.map((b, i) => {
+    const pct = drinkingDays ? Math.round((counts[i] / drinkingDays) * 100) : 0;
+    return `
+      <div class="hbar-row">
+        <span class="hbar-label">${b.label}</span>
+        <span class="hbar-track"><span class="hbar-fill" style="width:${counts[i] ? Math.max(3, (counts[i] / maxCount) * 100).toFixed(1) : 0}%;background:${b.color}"></span></span>
+        <span class="hbar-value"><strong>${counts[i]}</strong> <span>${pct}%</span></span>
+      </div>`;
+  }).join("") + `<p class="heavy-meta">${drinkingDays} drinking day${s(drinkingDays)} · ${dryDays} alcohol-free</p>`;
+
+  if (drinkingDays === 0) {
+    $("heavy-takeaway").textContent = dryDays ? "No drinking days in this period." : "Nothing logged in this period yet.";
+    return;
+  }
+  const heavy = counts[2] + counts[3];
+  const heavyPct = Math.round((heavy / drinkingDays) * 100);
+  const dt = dateFromStr(heaviest.date);
+  const when = dt.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  $("heavy-takeaway").textContent = `${heavyPct}% of drinking days were 3+ (${heavy} of ${drinkingDays}). Heaviest: ${heaviest.total} on ${when}.`;
+}
+
+// --- Mix over time: per-bucket share of drink types (100% stacked), with
+// the bucket's total on top. Bucket size follows the period's span: days
+// for a week, weeks up to ~4 months, months beyond.
+function mixBuckets(from, today) {
+  let span = 0;
+  forEachDayInRange(from, today, () => { span++; });
+  const buckets = [];
+  if (span <= 7) {
+    forEachDayInRange(from, today, (d) => buckets.push({ start: d, end: d, label: WEEKDAY_SHORT[mondayDow(d)] }));
+  } else if (span <= 120) {
+    for (let w = startOfWeekMonday(from); compareDateStr(w, today) <= 0; w = addDays(w, 7)) {
+      const start = compareDateStr(w, from) < 0 ? from : w;
+      const end = compareDateStr(addDays(w, 6), today) > 0 ? today : addDays(w, 6);
+      buckets.push({ start, end, label: shortRangeDate(w) });
+    }
+  } else {
+    let y = yearOf(from), m = monthOf(from);
+    while (ymd(y, m, 1) <= today) {
+      const first = ymd(y, m, 1), last = ymd(y, m, daysInMonth(y, m));
+      buckets.push({
+        start: compareDateStr(first, from) < 0 ? from : first,
+        end: compareDateStr(last, today) > 0 ? today : last,
+        label: m === 1 ? `${MONTH_SHORT[0]} ’${String(y).slice(2)}` : MONTH_SHORT[m - 1],
+      });
+      m++; if (m > 12) { m = 1; y++; }
+    }
+  }
+  return buckets;
+}
+
+function renderMixOverTime(data, from, today) {
+  const buckets = mixBuckets(from, today).map((b) => {
+    const byType = {};
+    let total = 0;
+    forEachDayInRange(b.start, b.end, (d) => {
+      for (const x of (data.days[d] || { drinks: [] }).drinks) {
+        byType[x.type] = (byType[x.type] || 0) + x.count;
+        total += x.count;
+      }
+    });
+    return { ...b, byType, total };
+  });
+  const allTypes = {};
+  buckets.forEach((b) => { for (const [k, v] of Object.entries(b.byType)) allTypes[k] = (allTypes[k] || 0) + v; });
+  const thin = buckets.length > 8;
+
+  $("mix-chart").innerHTML = `<div class="vcols">${buckets.map((b, i) => `
+    <div class="vcol">
+      <div class="vcol-track">
+        <div class="vcol-stack" style="height:${b.total ? 100 : 0}%">
+          <span class="vcol-value">${b.total}</span>
+          <div class="vcol-bars">${b.total ? stackSegments(b.byType, 100 / b.total) : ""}</div>
+        </div>
+      </div>
+      <span class="vcol-label">${thin && i % 2 ? "" : escapeHtml(b.label)}</span>
+    </div>`).join("")}</div>`;
+  renderTypeLegend($("mix-legend"), allTypes);
+
+  // Takeaway: the biggest change in a type's share between the first and
+  // second half of the period, if it moved by 10+ points.
+  const withDrinks = buckets.filter((b) => b.total > 0);
+  // Needs a few columns with drinks before a shift means anything.
+  let text = withDrinks.length ? "" : "Nothing logged in this period yet.";
+  if (withDrinks.length >= 4) {
+    const half = Math.floor(withDrinks.length / 2);
+    const share = (list) => {
+      const byType = {}; let total = 0;
+      list.forEach((b) => { total += b.total; for (const [k, v] of Object.entries(b.byType)) byType[k] = (byType[k] || 0) + v; });
+      return (id) => (total ? ((byType[id] || 0) / total) * 100 : 0);
+    };
+    const early = share(withDrinks.slice(0, half)), late = share(withDrinks.slice(withDrinks.length - half));
+    let best = null;
+    for (const t of DRINK_TYPES) {
+      const delta = late(t.id) - early(t.id);
+      if (!best || Math.abs(delta) > Math.abs(best.delta)) best = { t, delta, from: early(t.id), to: late(t.id) };
+    }
+    text = best && Math.abs(best.delta) >= 10
+      ? `${best.t.label} went from ${Math.round(best.from)}% to ${Math.round(best.to)}% of your drinks.`
+      : "Your mix has stayed fairly steady.";
+  }
+  $("mix-takeaway").textContent = text;
+}
+
+// --- Enjoyment: most-logged named drinks with their rating split. A drink
+// you have often but tend to rate down is flagged as an easy one to cut.
+function renderEnjoyment(data, from, today) {
+  const items = new Map();
+  let rated = 0, named = 0;
+  forEachDayInRange(from, today, (d) => {
+    for (const x of (data.days[d] || { drinks: [] }).drinks) {
+      for (const e of x.entries || []) {
+        const brand = (e.brand || "").trim(), drink = (e.drink || "").trim();
+        if (!brand && !drink) continue;
+        named++;
+        if (e.rating) rated++;
+        const key = `${x.type}|${brand.toLocaleLowerCase()}|${drink.toLocaleLowerCase()}`;
+        let item = items.get(key);
+        if (!item) items.set(key, item = { type: drinkTypeById(x.type), name: [brand, drink].filter(Boolean).join(" "), count: 0, up: 0, down: 0 });
+        item.count++;
+        if (e.rating === "up") item.up++;
+        else if (e.rating === "down") item.down++;
+      }
+    }
+  });
+  const list = [...items.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name)).slice(0, 8);
+
+  $("enjoy-list").innerHTML = list.map((item) => {
+    const unrated = item.count - item.up - item.down;
+    const w = (n) => ((n / item.count) * 100).toFixed(1);
+    return `
+      <div class="enjoy-row">
+        <div class="enjoy-head">
+          <span class="split-swatch" style="--category-color:${item.type ? item.type.color : "var(--accent)"}"></span>
+          <span class="enjoy-name">${escapeHtml(item.name)}</span>
+          <span class="brand-stat-right">${ratingTally(item)}<strong>${item.count}</strong></span>
+        </div>
+        <div class="enjoy-bar" title="${item.up} up · ${item.down} down · ${unrated} unrated">
+          <span class="is-up" style="width:${w(item.up)}%"></span><span class="is-down" style="width:${w(item.down)}%"></span><span class="is-unrated" style="width:${w(unrated)}%"></span>
+        </div>
+      </div>`;
+  }).join("") + (list.length ? `<div class="view-legend enjoy-legend">
+      <span class="view-legend-item"><span class="split-swatch" style="--category-color:var(--accent)"></span>Liked</span>
+      <span class="view-legend-item"><span class="split-swatch" style="--category-color:var(--warn)"></span>Not liked</span>
+      <span class="view-legend-item"><span class="split-swatch" style="--category-color:var(--divider)"></span>Not rated</span>
+    </div>` : "");
+
+  let text;
+  if (!named) text = "Name your drinks when logging to see what you enjoy.";
+  else {
+    const cut = list.filter((i) => i.count >= 2 && i.down > i.up).sort((a, b) => b.count - a.count)[0];
+    const fav = list.filter((i) => i.up > 0).sort((a, b) => b.up - a.up || b.count - a.count)[0];
+    text = cut ? `You often have ${cut.name} but rate it down — an easy one to cut.`
+      : fav ? `Your favourite: ${fav.name} (${fav.up} thumbs up).`
+      : "None of these are rated yet.";
+    text += ` ${rated} of ${named} named drinks rated.`;
+  }
+  $("enjoy-takeaway").textContent = text;
+}
+
+function renderDrinkViews(data, periodFrom, today) {
+  // Charts start where tracking did, so a long period doesn't open with a
+  // run of empty pre-app weeks or months.
+  const start = trackingStart(data);
+  const from = compareDateStr(start, periodFrom) > 0 && compareDateStr(start, today) <= 0 ? start : periodFrom;
+  renderWeekRhythm(data, from, today);
+  renderHeavyDays(data, from, today);
+  renderMixOverTime(data, from, today);
+  renderEnjoyment(data, from, today);
+}
+
+// Shows the current view, updates title/dots. `direction` (+1/-1) picks
+// which side the new view slides in from; 0 means no animation.
+function showDrinkView(index, direction = 0) {
+  state.drinksView = (index + DRINK_VIEWS.length) % DRINK_VIEWS.length;
+  const views = document.querySelectorAll(".drinks-view");
+  views.forEach((v, i) => {
+    const active = i === state.drinksView;
+    v.hidden = !active;
+    v.classList.remove("slide-from-left", "slide-from-right");
+    if (active && direction) {
+      void v.offsetWidth; // restart the animation
+      v.classList.add(direction > 0 ? "slide-from-right" : "slide-from-left");
+    }
+  });
+  const active = views[state.drinksView];
+  $("drinks-view-title").textContent = active.dataset.title;
+  $("drinks-view-range").textContent = state.drinksView === 0 ? "" : $("drinks-period-label").textContent;
+  $("drinks-view-dots").querySelectorAll("button").forEach((b, i) => {
+    b.classList.toggle("is-active", i === state.drinksView);
+    b.setAttribute("aria-selected", String(i === state.drinksView));
+  });
+}
+
+(function setupDrinkViews() {
+  const dots = $("drinks-view-dots");
+  document.querySelectorAll(".drinks-view").forEach((v, i) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "drinks-view-dot";
+    b.setAttribute("role", "tab");
+    b.setAttribute("aria-label", v.dataset.title);
+    b.addEventListener("click", () => showDrinkView(i, Math.sign(i - state.drinksView)));
+    dots.appendChild(b);
+  });
+
+  // Same horizontal-intent detection as the calendar swipe, so vertical
+  // scrolling through a view is never hijacked.
+  const area = $("drinks-views");
+  let startX = 0, startY = 0, tracking = false, decided = false, horizontal = false;
+  area.addEventListener("touchstart", (e) => {
+    if (e.touches.length !== 1) return;
+    startX = e.touches[0].clientX;
+    startY = e.touches[0].clientY;
+    tracking = true; decided = false; horizontal = false;
+  }, { passive: true });
+  area.addEventListener("touchmove", (e) => {
+    if (!tracking) return;
+    const dx = e.touches[0].clientX - startX;
+    const dy = e.touches[0].clientY - startY;
+    if (!decided && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+      decided = true;
+      horizontal = Math.abs(dx) > Math.abs(dy);
+    }
+    if (horizontal) e.preventDefault();
+  }, { passive: false });
+  area.addEventListener("touchend", (e) => {
+    if (!tracking) return;
+    tracking = false;
+    if (!horizontal) return;
+    const dx = e.changedTouches[0].clientX - startX;
+    if (dx <= -40) showDrinkView(state.drinksView + 1, 1);
+    else if (dx >= 40) showDrinkView(state.drinksView - 1, -1);
+  });
+})();
 
 $("btn-open-drinks").addEventListener("click", () => showScreen("screen-drinks"));
 $("btn-drinks-back").addEventListener("click", () => showScreen("screen-home"));

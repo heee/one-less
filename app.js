@@ -306,6 +306,25 @@ function getNameUsage(data, typeId, field, brand) {
   return [...names.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
+// The one brand a drink name has been logged under for this type, or ""
+// when it's never had a brand or has had more than one.
+function getSoleBrandForDrink(data, typeId, drinkName) {
+  const drinkKey = drinkName.trim().toLocaleLowerCase();
+  let found = null;
+  for (const entry of Object.values(data.days)) {
+    for (const drink of entry.drinks) {
+      if (drink.type !== typeId) continue;
+      for (const e of drink.entries || []) {
+        const brand = (e.brand || "").trim();
+        if (!brand || (e.drink || "").trim().toLocaleLowerCase() !== drinkKey) continue;
+        if (found && found.toLocaleLowerCase() !== brand.toLocaleLowerCase()) return "";
+        found = found || brand;
+      }
+    }
+  }
+  return found || "";
+}
+
 // Total drinks poured on a given day entry (undefined-safe).
 function dayTotal(entry) {
   if (!entry) return 0;
@@ -1257,6 +1276,12 @@ function renderDrinkDetails(data, entry, dateStr) {
           current: openField.value,
           onPick: (value) => {
             setDrinkEntryField(dateStr, type.id, index, openField.field, value);
+            // Picking a drink with no brand set fills in the brand when
+            // that drink has only ever been logged under one.
+            if (openField.field === "drink" && value && !current.brand) {
+              const brand = getSoleBrandForDrink(data, type.id, value);
+              if (brand) setDrinkEntryField(dateStr, type.id, index, "brand", brand);
+            }
             state.openPicker = null;
             renderDayEditor();
           },

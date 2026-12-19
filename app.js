@@ -44,6 +44,7 @@ const state = {
   deleteAllArmed: false,
   statsPeriod: "all",
   drinksView: 0,
+  openDrinkSlot: null,
   newNameSlots: new Set(),
 };
 
@@ -1096,6 +1097,7 @@ function renderBarChart(months) {
 
 function openDayEditor(dateStr) {
   state.editorDate = dateStr;
+  state.openDrinkSlot = null;
   state.newNameSlots.clear();
   renderDayEditor();
   $("sheet-backdrop").classList.remove("hidden");
@@ -1183,89 +1185,84 @@ function renderDayEditor() {
   $("day-editor-total").textContent = `${total} drink${total === 1 ? "" : "s"} logged`;
 }
 
+// One compact line per logged drink ("Cocktail 2 · Negroni"), listed in
+// the order the drinks were added and sitting above the type grid, so the
+// list grows upward as drinks are added. Tapping a line opens its brand /
+// drink / rating fields; only one line is open at a time.
 function renderDrinkDetails(data, entry, dateStr) {
   const container = $("day-editor-details");
   container.innerHTML = "";
-  const selected = DRINK_TYPES
-    .map((type) => ({ type, drink: entry.drinks.find((item) => item.type === type.id) }))
-    .filter(({ drink }) => drink && drink.count > 0);
+  const slots = [];
+  for (const drink of entry.drinks) {
+    const type = DRINK_TYPES.find((t) => t.id === drink.type);
+    if (!type || drink.count < 1) continue;
+    for (let index = 0; index < drink.count; index++) slots.push({ type, drink, index });
+  }
+  container.classList.toggle("hidden", slots.length === 0);
 
-  container.classList.toggle("hidden", selected.length === 0);
-  if (selected.length === 0) return;
+  for (const { type, drink, index } of slots) {
+    const current = (drink.entries && drink.entries[index]) || { brand: "", drink: "" };
+    const slotId = `${type.id}|${index}`;
+    const isOpen = state.openDrinkSlot === slotId;
+    const label = drink.count > 1 ? `${type.label} ${index + 1}` : type.label;
+    const name = [current.brand, current.drink].map((v) => (v || "").trim()).filter(Boolean).join(" ");
 
-  const intro = document.createElement("p");
-  intro.className = "drink-details-intro";
-  intro.textContent = "Add the specific drink or brand (optional)";
-  container.appendChild(intro);
+    const row = document.createElement("div");
+    row.className = "drink-slot" + (isOpen ? " is-open" : "");
 
-  for (const { type, drink } of selected) {
-    const group = document.createElement("div");
-    group.className = "drink-detail-group";
+    const head = document.createElement("button");
+    head.type = "button";
+    head.className = "drink-slot-head";
+    head.setAttribute("aria-expanded", String(isOpen));
+    const ratingIcon = current.rating
+      ? `<span class="drink-slot-rating is-${current.rating}"><svg viewBox="0 0 24 24"><path d="${current.rating === "up" ? THUMB_UP_PATH : THUMB_DOWN_PATH}"/></svg></span>`
+      : "";
+    head.innerHTML = `
+      <span class="split-swatch" style="--category-color:${type.color}"></span>
+      <span class="drink-slot-label">${escapeHtml(label)}</span>
+      <span class="drink-slot-name${name ? "" : " is-empty"}">${name ? escapeHtml(name) : "Add details"}</span>
+      ${ratingIcon}
+      <span class="drink-slot-chevron" aria-hidden="true"></span>`;
+    head.addEventListener("click", () => {
+      state.openDrinkSlot = isOpen ? null : slotId;
+      renderDayEditor();
+    });
+    row.appendChild(head);
 
-    const heading = document.createElement("div");
-    heading.className = "drink-detail-heading";
-    heading.innerHTML = `<span>${type.label}</span><span>${drink.count} selected</span>`;
-    group.appendChild(heading);
-
-    const knownBrands = getKnownBrands(data, type.id);
-    for (let index = 0; index < drink.count; index++) {
-      const current = (drink.entries && drink.entries[index]) || { brand: "", drink: "" };
-      const knownDrinkOptions = getKnownDrinkOptions(data, type.id, current.brand);
-      const brandSlotKey = `${dateStr}|${type.id}|${index}|brand`;
-      const drinkSlotKey = `${dateStr}|${type.id}|${index}|drink`;
-
-      const row = document.createElement("div");
-      row.className = "drink-name-row";
-
-      const main = document.createElement("div");
-      main.className = "drink-name-main";
-
-      if (drink.count > 1) {
-        const number = document.createElement("span");
-        number.className = "drink-name-number";
-        number.textContent = `Drink ${index + 1}`;
-        main.appendChild(number);
-      }
-
+    if (isOpen) {
+      const body = document.createElement("div");
+      body.className = "drink-slot-body";
       const fieldPair = document.createElement("div");
       fieldPair.className = "drink-field-pair";
-
       fieldPair.appendChild(buildDrinkFieldRow({
-        slotKey: brandSlotKey,
-        fieldLabel: "Brand",
-        ariaLabel: `${type.label} drink ${index + 1} brand`,
-        knownValues: knownBrands,
+        slotKey: `${dateStr}|${type.id}|${index}|brand`,
+        ariaLabel: `${label} brand`,
+        knownValues: getKnownBrands(data, type.id),
         currentValue: current.brand,
-        placeholderLabel: "Choose a saved brand",
         newLabel: "+ New brand",
-        inputPlaceholder: "Enter brand",
+        inputPlaceholder: "Brand",
         naOption: true,
-        // Changing the brand reshapes the drink field's option list below
-        // it, so this re-renders the whole editor once the value is
-        // finalized (select pick or blur) — not on every keystroke, which
-        // would remount the input and steal its own focus while typing.
+        // Changing the brand reshapes the drink field's option list, so
+        // this re-renders once the value is final (select pick or blur) —
+        // not per keystroke, which would remount the input mid-typing.
         onCommit: (value) => setDrinkEntryField(dateStr, type.id, index, "brand", value),
         reshapesSiblingField: true,
       }));
-
       fieldPair.appendChild(buildDrinkFieldRow({
-        slotKey: drinkSlotKey,
-        fieldLabel: "Drink",
-        ariaLabel: `${type.label} drink ${index + 1}`,
-        knownValues: knownDrinkOptions,
+        slotKey: `${dateStr}|${type.id}|${index}|drink`,
+        ariaLabel: `${label} drink`,
+        knownValues: getKnownDrinkOptions(data, type.id, current.brand),
         currentValue: current.drink,
-        placeholderLabel: "Choose a saved drink",
+        placeholderLabel: "Drink",
         newLabel: "+ New drink",
-        inputPlaceholder: "Enter drink",
+        inputPlaceholder: "Drink",
         onCommit: (value) => setDrinkEntryField(dateStr, type.id, index, "drink", value),
       }));
-
-      main.appendChild(fieldPair);
-      row.appendChild(main);
-      row.appendChild(buildRatingButtons(dateStr, type, index, current.rating));
-      group.appendChild(row);
+      body.appendChild(fieldPair);
+      body.appendChild(buildRatingButtons(dateStr, type, index, current.rating));
+      row.appendChild(body);
     }
-    container.appendChild(group);
+    container.appendChild(row);
   }
 }
 
@@ -1332,10 +1329,12 @@ function buildDrinkFieldRow({ slotKey, fieldLabel, ariaLabel, knownValues, curre
   const field = document.createElement("label");
   field.className = "drink-field";
 
-  const caption = document.createElement("span");
-  caption.className = "drink-field-label";
-  caption.textContent = fieldLabel;
-  field.appendChild(caption);
+  if (fieldLabel) {
+    const caption = document.createElement("span");
+    caption.className = "drink-field-label";
+    caption.textContent = fieldLabel;
+    field.appendChild(caption);
+  }
 
   if ((knownValues.length > 0 || naOption) && !state.newNameSlots.has(slotKey)) {
     const select = document.createElement("select");
@@ -1348,7 +1347,7 @@ function buildDrinkFieldRow({ slotKey, fieldLabel, ariaLabel, knownValues, curre
       // behind an unselected placeholder.
       const na = document.createElement("option");
       na.value = "__na__";
-      na.textContent = "Not applicable";
+      na.textContent = "No brand";
       select.appendChild(na);
     } else {
       const placeholder = document.createElement("option");
@@ -1368,6 +1367,8 @@ function buildDrinkFieldRow({ slotKey, fieldLabel, ariaLabel, knownValues, curre
     select.appendChild(newOption);
     const matched = knownValues.find((value) => value.toLocaleLowerCase() === currentValue.toLocaleLowerCase());
     select.value = matched || (naOption && !currentValue ? "__na__" : "");
+    // Muted text while nothing is chosen, so the placeholder reads as one.
+    select.classList.toggle("is-placeholder", select.value === "" || select.value === "__na__");
     select.addEventListener("change", () => {
       if (select.value === "__new__") {
         state.newNameSlots.add(slotKey);
@@ -1404,7 +1405,8 @@ function buildDrinkFieldRow({ slotKey, fieldLabel, ariaLabel, knownValues, curre
       const savedButton = document.createElement("button");
       savedButton.type = "button";
       savedButton.className = "use-saved-btn";
-      savedButton.textContent = "Saved";
+      savedButton.textContent = "List";
+      savedButton.setAttribute("aria-label", "Choose from saved");
       savedButton.addEventListener("click", () => {
         state.newNameSlots.delete(slotKey);
         renderDayEditor();
@@ -1444,15 +1446,29 @@ function adjustDrink(dateStr, typeId, delta) {
   const drinks = entry.drinks.slice();
   const idx = drinks.findIndex((d) => d.type === typeId);
   if (idx === -1) {
-    if (delta > 0) drinks.push({ type: typeId, count: 1, entries: [{ brand: "", drink: "" }] });
+    if (delta > 0) {
+      drinks.push({ type: typeId, count: 1, entries: [{ brand: "", drink: "" }] });
+      state.openDrinkSlot = `${typeId}|0`;
+    }
   } else {
     const newCount = drinks[idx].count + delta;
     if (newCount <= 0) drinks.splice(idx, 1);
     else {
+      // Another of the same type is usually the same drink, so it starts
+      // as a copy of the previous one's brand/drink (never its rating).
       const entries = (drinks[idx].entries || []).slice(0, newCount);
-      while (entries.length < newCount) entries.push({ brand: "", drink: "" });
+      while (entries.length < newCount) {
+        const prev = entries[entries.length - 1] || { brand: "", drink: "" };
+        entries.push({ brand: prev.brand || "", drink: prev.drink || "" });
+      }
       drinks[idx] = { ...drinks[idx], count: newCount, entries };
+      if (delta > 0) state.openDrinkSlot = `${typeId}|${newCount - 1}`;
     }
+  }
+  if (state.openDrinkSlot) {
+    const [openType, openIndex] = state.openDrinkSlot.split("|");
+    const d = drinks.find((x) => x.type === openType);
+    if (!d || Number(openIndex) >= d.count) state.openDrinkSlot = null;
   }
   data.days[dateStr] = { drinks };
   setData(data);

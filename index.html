@@ -221,12 +221,18 @@
         <button id="btn-drinks-back" type="button" class="icon-btn" aria-label="Back" title="Back">←</button>
         <h1 class="screen-title">Your drinks</h1>
       </div>
-      <div class="period-picker" role="group" aria-label="Statistics period">
-        <button type="button" class="period-option" data-period="all" aria-label="All time" title="All time">A</button>
-        <button type="button" class="period-option" data-period="week" aria-label="Last 7 days" title="Week">W</button>
-        <button type="button" class="period-option" data-period="month" aria-label="Last 30 days" title="Month">M</button>
-        <button type="button" class="period-option" data-period="quarter" aria-label="Last 3 months" title="Quarter">Q</button>
-        <button type="button" class="period-option" data-period="year" aria-label="Last year" title="Year">Y</button>
+      <div class="period-picker">
+        <button id="btn-period" type="button" class="period-trigger" aria-haspopup="listbox" aria-expanded="false">
+          <span id="period-trigger-label">All time</span>
+          <span class="period-trigger-chevron" aria-hidden="true"></span>
+        </button>
+        <div id="period-menu" class="period-menu hidden" role="listbox" aria-label="Statistics period">
+          <button type="button" class="period-option" role="option" data-period="all">All time</button>
+          <button type="button" class="period-option" role="option" data-period="week">Last 7 days</button>
+          <button type="button" class="period-option" role="option" data-period="month">Last 30 days</button>
+          <button type="button" class="period-option" role="option" data-period="quarter">Last 3 months</button>
+          <button type="button" class="period-option" role="option" data-period="year">Last year</button>
+        </div>
       </div>
     </div>
 
@@ -280,6 +286,7 @@
           <div id="rhythm-legend" class="view-legend"></div>
         </div>
         <p class="view-footnote">Averages per logged day of each weekday. Unlogged days are left out.</p>
+        <div id="rhythm-compare" class="chart-card compare-card hidden"></div>
       </div>
 
       <div class="drinks-view" data-view="heavy" data-title="Heavy days" hidden>
@@ -288,6 +295,7 @@
           <div id="heavy-chart" class="heavy-chart"></div>
         </div>
         <p class="view-footnote">Drinks per drinking day. Cutting heavier days usually matters more than lighter ones.</p>
+        <div id="heavy-compare" class="chart-card compare-card hidden"></div>
       </div>
 
       <div class="drinks-view" data-view="mix" data-title="Mix over time" hidden>
@@ -297,6 +305,7 @@
           <div id="mix-legend" class="view-legend"></div>
         </div>
         <p class="view-footnote">Each column's share of drink types; the number above is its total.</p>
+        <div id="mix-compare" class="chart-card compare-card hidden"></div>
       </div>
 
       <div class="drinks-view" data-view="enjoyment" data-title="Enjoyment" hidden>
@@ -305,6 +314,7 @@
           <div id="enjoy-list" class="enjoy-list"></div>
         </div>
         <p class="view-footnote">Your most-logged drinks with how you rated them. Rate drinks with the thumbs when logging.</p>
+        <div id="enjoyment-compare" class="chart-card compare-card hidden"></div>
       </div>
     </div>
   </section>

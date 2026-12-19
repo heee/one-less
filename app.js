@@ -1836,7 +1836,7 @@ function renderDrinkInsights() {
   document.querySelectorAll(".period-option").forEach((button) => {
     const active = button.dataset.period === state.statsPeriod;
     button.classList.toggle("is-active", active);
-    button.setAttribute("aria-pressed", String(active));
+    button.setAttribute("aria-selected", String(active));
   });
 
   $("drinks-period-label").textContent = `${period.label} · ${shortRangeDate(stats.from)}–${shortRangeDate(stats.today)}`;
@@ -1847,6 +1847,8 @@ function renderDrinkInsights() {
 
   renderCategorySplit(stats);
   renderDrinkViews(getData(), stats.from, stats.today);
+  renderDrinkCompares(getData(), stats.today, period.days);
+  $("period-trigger-label").textContent = PERIOD_TRIGGER_LABELS[state.statsPeriod];
 
   const container = $("drink-category-stats");
   container.innerHTML = "";
@@ -2273,9 +2275,206 @@ function showDrinkView(index, direction = 0) {
 
 $("btn-open-drinks").addEventListener("click", () => showScreen("screen-drinks"));
 $("btn-drinks-back").addEventListener("click", () => showScreen("screen-home"));
+// ------------------- earlier-period comparisons -------------------
+// Under each chart view (not for "All time"): the same measure for the
+// current window and up to three equal windows before it, newest first,
+// skipping windows from before tracking began.
+
+const COMPARE_WINDOWS = 4;
+
+function comparisonWindows(data, today, days) {
+  if (!days) return [];
+  const start = trackingStart(data);
+  const out = [];
+  for (let k = 0; k < COMPARE_WINDOWS; k++) {
+    const to = addDays(today, -k * days);
+    const from = addDays(to, -(days - 1));
+    if (compareDateStr(to, start) < 0) break;
+    out.push({
+      from: compareDateStr(from, start) < 0 ? start : from,
+      to,
+      // Full ranges fit for 7-day rows; longer windows use the compact
+      // label so rows don't truncate.
+      label: days <= 7 ? windowLabel(from, to, days) : windowShortLabel(from, to, days),
+      short: windowShortLabel(from, to, days),
+      current: k === 0,
+    });
+  }
+  return out.length >= 2 ? out : [];
+}
+
+function windowLabel(from, to, days) {
+  const f = dateFromStr(from), t = dateFromStr(to);
+  const mon = (d) => MONTH_SHORT[d.getMonth()];
+  if (days >= 365) return `${mon(f)} ’${String(f.getFullYear()).slice(2)}–${mon(t)} ’${String(t.getFullYear()).slice(2)}`;
+  if (days >= 90) return `${mon(f)}–${mon(t)}`;
+  return f.getMonth() === t.getMonth() ? `${mon(f)} ${f.getDate()}–${t.getDate()}` : `${mon(f)} ${f.getDate()}–${mon(t)} ${t.getDate()}`;
+}
+
+function windowShortLabel(from, to, days) {
+  const f = dateFromStr(from), t = dateFromStr(to);
+  if (days >= 365) return `${MONTH_SHORT[f.getMonth()]} ’${String(f.getFullYear()).slice(2)}`;
+  if (days >= 90) return `${MONTH_SHORT[f.getMonth()]}–${MONTH_SHORT[t.getMonth()]}`;
+  return `${MONTH_SHORT[f.getMonth()]} ${f.getDate()}`;
+}
+
+function compareHeader(days) {
+  const unit = days === 7 ? "7-day" : days === 30 ? "30-day" : days === 90 ? "3-month" : "1-year";
+  const byStart = days === 30 || days === 365 ? ", labelled by start date" : "";
+  return `<p class="compare-title">Earlier periods</p><p class="compare-sub">Same view for each ${unit} stretch, newest first${byStart}.</p>`;
+}
+
+function showCompare(el, html) {
+  el.classList.toggle("hidden", !html);
+  el.innerHTML = html || "";
+}
+
+// Warm tint that deepens with more drinks; a soft sage for a dry 0.
+function drinkCellStyle(value, max) {
+  if (value === null) return "";
+  if (value === 0) return "background:var(--dry-tile-bg);color:var(--accent)";
+  const pct = Math.round(12 + 48 * Math.min(1, value / max));
+  return `background:color-mix(in srgb, var(--clay-text) ${pct}%, white);color:${pct > 40 ? "var(--surface-white)" : "var(--ink)"}`;
+}
+
+function renderRhythmCompare(data, today, days) {
+  const windows = comparisonWindows(data, today, days);
+  if (!windows.length) return showCompare($("rhythm-compare"), "");
+  const rows = windows.map((w) => {
+    const r = computeWeekRhythm(data, w.from, w.to);
+    const logged = r.reduce((n, x) => n + x.logged, 0);
+    const total = r.reduce((n, x) => n + x.total, 0);
+    return { w, cells: r.map((x) => (x.logged ? x.total / x.logged : null)), avg: logged ? total / logged : null };
+  });
+  const max = Math.max(0.1, ...rows.flatMap((r) => r.cells.filter((v) => v !== null)));
+  const fmt = (v) => (v === null ? "–" : days === 7 ? String(Math.round(v)) : v.toFixed(1));
+  showCompare($("rhythm-compare"), `${compareHeader(days)}
+    <div class="cmp-grid" style="grid-template-columns: 4.9rem repeat(7, 1fr) 2.2rem">
+      <span></span>${WEEKDAY_SHORT.map((d) => `<span class="cmp-head">${d}</span>`).join("")}<span class="cmp-head">Avg</span>
+      ${rows.map((r) => `
+        <span class="cmp-label${r.w.current ? " is-current" : ""}">${r.w.label}</span>
+        ${r.cells.map((v) => `<span class="cmp-cell" style="${drinkCellStyle(v, max)}">${fmt(v)}</span>`).join("")}
+        <span class="cmp-avg">${r.avg === null ? "–" : r.avg.toFixed(1)}</span>`).join("")}
+    </div>`);
+}
+
+function renderHeavyCompare(data, today, days) {
+  const windows = comparisonWindows(data, today, days);
+  if (!windows.length) return showCompare($("heavy-compare"), "");
+  const colors = ["#D5E0D2", ...HEAVY_BUCKETS.map((b) => b.color)];
+  const rows = windows.map((w) => {
+    const counts = [0, 0, 0, 0, 0]; // dry, 1, 2, 3, 4+
+    forEachDayInRange(w.from, w.to, (d) => {
+      const entry = data.days[d];
+      if (!entry) return;
+      const t = dayTotal(entry);
+      counts[t === 0 ? 0 : Math.min(4, t)]++;
+    });
+    const logged = counts.reduce((a, b) => a + b, 0);
+    const drinking = logged - counts[0];
+    const heavyPct = drinking ? Math.round(((counts[3] + counts[4]) / drinking) * 100) : null;
+    const bar = logged
+      ? counts.map((c, i) => (c ? `<span style="width:${((c / logged) * 100).toFixed(1)}%;background:${colors[i]}"></span>` : "")).join("")
+      : "";
+    return `<div class="cmp-row">
+      <span class="cmp-label${w.current ? " is-current" : ""}">${w.label}</span>
+      <span class="cmp-bar">${bar}</span>
+      <span class="cmp-value">${heavyPct === null ? "–" : `${heavyPct}%`}<small>3+</small></span>
+    </div>`;
+  }).join("");
+  const legend = ["Dry", "1", "2", "3", "4+"].map((l, i) =>
+    `<span class="view-legend-item"><span class="split-swatch" style="--category-color:${colors[i]}"></span>${l}</span>`).join("");
+  showCompare($("heavy-compare"), `${compareHeader(days)}${rows}<div class="view-legend">${legend}</div>`);
+}
+
+function renderMixCompare(data, today, days) {
+  const windows = comparisonWindows(data, today, days);
+  if (!windows.length) return showCompare($("mix-compare"), "");
+  const rows = windows.map((w) => {
+    const byType = {};
+    let total = 0;
+    forEachDayInRange(w.from, w.to, (d) => {
+      for (const x of (data.days[d] || { drinks: [] }).drinks) {
+        byType[x.type] = (byType[x.type] || 0) + x.count;
+        total += x.count;
+      }
+    });
+    const bar = total
+      ? DRINK_TYPES.filter((t) => byType[t.id]).map((t) =>
+        `<span style="width:${((byType[t.id] / total) * 100).toFixed(1)}%;background:${t.color}" title="${escapeHtml(t.label)}: ${byType[t.id]}"></span>`).join("")
+      : "";
+    return `<div class="cmp-row">
+      <span class="cmp-label${w.current ? " is-current" : ""}">${w.label}</span>
+      <span class="cmp-bar">${bar}</span>
+      <span class="cmp-value">${total}<small>drinks</small></span>
+    </div>`;
+  }).join("");
+  showCompare($("mix-compare"), `${compareHeader(days)}${rows}`);
+}
+
+function renderEnjoymentCompare(data, today, days) {
+  const windows = comparisonWindows(data, today, days);
+  if (!windows.length) return showCompare($("enjoyment-compare"), "");
+  // Counts per named drink per window; columns run oldest → newest.
+  const cols = windows.slice().reverse();
+  const items = new Map();
+  cols.forEach((w, ci) => {
+    forEachDayInRange(w.from, w.to, (d) => {
+      for (const x of (data.days[d] || { drinks: [] }).drinks) {
+        for (const e of x.entries || []) {
+          const brand = (e.brand || "").trim(), drink = (e.drink || "").trim();
+          if (!brand && !drink) continue;
+          const key = `${x.type}|${brand.toLocaleLowerCase()}|${drink.toLocaleLowerCase()}`;
+          let item = items.get(key);
+          if (!item) items.set(key, item = { type: drinkTypeById(x.type), name: [brand, drink].filter(Boolean).join(" "), counts: cols.map(() => 0) });
+          item.counts[ci]++;
+        }
+      }
+    });
+  });
+  const last = cols.length - 1;
+  const top = [...items.values()]
+    .sort((a, b) => b.counts[last] - a.counts[last] || b.counts.reduce((x, y) => x + y) - a.counts.reduce((x, y) => x + y))
+    .slice(0, 5);
+  if (!top.length) return showCompare($("enjoyment-compare"), "");
+  const max = Math.max(1, ...top.flatMap((i) => i.counts));
+  showCompare($("enjoyment-compare"), `<p class="compare-title">Earlier periods</p><p class="compare-sub">How often you had your top drinks, oldest to newest.</p>
+    <div class="cmp-grid" style="grid-template-columns: minmax(0, 1fr) repeat(${cols.length}, 3rem)">
+      <span></span>${cols.map((w) => `<span class="cmp-head${w.current ? " is-current" : ""}">${w.short}</span>`).join("")}
+      ${top.map((i) => `
+        <span class="cmp-name"><span class="split-swatch" style="--category-color:${i.type ? i.type.color : "var(--accent)"}"></span><span>${escapeHtml(i.name)}</span></span>
+        ${i.counts.map((c) => `<span class="cmp-cell" style="${c ? drinkCellStyle(c, max) : ""}">${c || "–"}</span>`).join("")}`).join("")}
+    </div>`);
+}
+
+function renderDrinkCompares(data, today, days) {
+  renderRhythmCompare(data, today, days);
+  renderHeavyCompare(data, today, days);
+  renderMixCompare(data, today, days);
+  renderEnjoymentCompare(data, today, days);
+}
+
+// ---- period dropdown ----
+const PERIOD_TRIGGER_LABELS = { all: "All time", week: "7 days", month: "30 days", quarter: "3 months", year: "1 year" };
+
+function setPeriodMenuOpen(open) {
+  $("period-menu").classList.toggle("hidden", !open);
+  $("btn-period").setAttribute("aria-expanded", String(open));
+  $("btn-period").classList.toggle("is-open", open);
+}
+
+$("btn-period").addEventListener("click", (e) => {
+  e.stopPropagation();
+  setPeriodMenuOpen($("period-menu").classList.contains("hidden"));
+});
+document.addEventListener("click", (e) => {
+  if (!e.target.closest(".period-picker")) setPeriodMenuOpen(false);
+});
+
 document.querySelectorAll(".period-option").forEach((button) => {
   button.addEventListener("click", () => {
     state.statsPeriod = button.dataset.period;
+    setPeriodMenuOpen(false);
     renderDrinkInsights();
   });
 });

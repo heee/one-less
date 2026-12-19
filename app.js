@@ -1182,7 +1182,9 @@ function renderDayEditor() {
 
   renderDrinkDetails(data, entry, dateStr);
   const total = dayTotal(entry);
-  $("day-editor-total").textContent = `${total} drink${total === 1 ? "" : "s"} logged`;
+  const totalEl = $("day-editor-total");
+  totalEl.innerHTML = `<strong>${total}</strong> drink${total === 1 ? "" : "s"}`;
+  totalEl.classList.toggle("is-zero", total === 0);
 }
 
 // One compact line per logged drink ("Cocktail 2 · Negroni"), listed in

@@ -306,23 +306,30 @@ function getNameUsage(data, typeId, field, brand) {
   return [...names.values()].sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 }
 
-// The one brand a drink name has been logged under for this type, or ""
-// when it's never had a brand or has had more than one.
-function getSoleBrandForDrink(data, typeId, drinkName) {
+// The brand a drink name is most often logged under for this type (ties go
+// to the most recently used), or "" if it's never had a brand.
+function getLikelyBrandForDrink(data, typeId, drinkName) {
   const drinkKey = drinkName.trim().toLocaleLowerCase();
-  let found = null;
-  for (const entry of Object.values(data.days)) {
+  const brands = new Map();
+  for (const [dateStr, entry] of Object.entries(data.days)) {
     for (const drink of entry.drinks) {
       if (drink.type !== typeId) continue;
       for (const e of drink.entries || []) {
         const brand = (e.brand || "").trim();
         if (!brand || (e.drink || "").trim().toLocaleLowerCase() !== drinkKey) continue;
-        if (found && found.toLocaleLowerCase() !== brand.toLocaleLowerCase()) return "";
-        found = found || brand;
+        const key = brand.toLocaleLowerCase();
+        const item = brands.get(key) || { name: brand, count: 0, last: "" };
+        item.count++;
+        if (compareDateStr(dateStr, item.last) > 0) item.last = dateStr;
+        brands.set(key, item);
       }
     }
   }
-  return found || "";
+  let best = null;
+  for (const item of brands.values()) {
+    if (!best || item.count > best.count || (item.count === best.count && compareDateStr(item.last, best.last) > 0)) best = item;
+  }
+  return best ? best.name : "";
 }
 
 // Total drinks poured on a given day entry (undefined-safe).
@@ -1276,10 +1283,10 @@ function renderDrinkDetails(data, entry, dateStr) {
           current: openField.value,
           onPick: (value) => {
             setDrinkEntryField(dateStr, type.id, index, openField.field, value);
-            // Picking a drink with no brand set fills in the brand when
-            // that drink has only ever been logged under one.
+            // Picking a drink with no brand set fills in its most likely
+            // brand (the one it's most often logged under).
             if (openField.field === "drink" && value && !current.brand) {
-              const brand = getSoleBrandForDrink(data, type.id, value);
+              const brand = getLikelyBrandForDrink(data, type.id, value);
               if (brand) setDrinkEntryField(dateStr, type.id, index, "brand", brand);
             }
             state.openPicker = null;

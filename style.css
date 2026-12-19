@@ -838,7 +838,7 @@ button { cursor: pointer; }
 .rating-down.is-active { background: var(--danger); border-color: var(--danger); color: var(--surface-white); }
 .drink-field { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 0.2rem; }
 .drink-field-label { font-size: 0.62rem; font-weight: 600; color: var(--ink-faint); }
-.drink-name-select, .drink-name-input {
+.drink-name-input {
   width: 100%;
   min-width: 0;
   height: 36px;
@@ -849,26 +849,91 @@ button { cursor: pointer; }
   padding: 0 0.6rem;
   font-size: 0.8rem;
   outline: none;
+  user-select: text;
+  -webkit-user-select: text;
 }
-.drink-name-select.is-placeholder { color: var(--ink-faint); }
-.drink-name-select:focus, .drink-name-input:focus { border-color: var(--accent); }
-.drink-name-input { user-select: text; -webkit-user-select: text; }
+.drink-name-input:focus { border-color: var(--accent); }
 .drink-name-input::placeholder { color: var(--ink-faint); }
-.drink-name-input-wrap { display: flex; align-items: center; gap: 0.3rem; min-width: 0; }
-.use-saved-btn {
-  height: 36px;
+
+/* Brand / drink fields: quiet buttons that open the in-app name picker. */
+.drink-pick {
+  flex: 1 1 0;
   min-width: 0;
-  padding: 0 0.5rem;
+  height: 36px;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0 0.65rem;
   border: none;
   border-radius: 9px;
   background: var(--surface-white);
-  color: var(--accent);
-  font-size: 0.7rem;
-  font-weight: 700;
-  flex: none;
-  min-height: 0;
   box-shadow: none;
+  color: var(--ink);
+  font-size: 0.8rem;
+  text-align: left;
 }
+.drink-pick:active { transform: none; }
+.drink-pick.is-open { box-shadow: 0 0 0 1.5px var(--accent); }
+.drink-pick-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drink-pick-value.is-placeholder { color: var(--ink-faint); }
+.drink-pick-chevron {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin: -3px 2px 0 0;
+  border-right: 1.5px solid var(--ink-faint);
+  border-bottom: 1.5px solid var(--ink-faint);
+  transform: rotate(45deg);
+}
+.drink-pick.is-open .drink-pick-chevron { transform: rotate(-135deg); margin-top: 3px; }
+
+.drink-picker {
+  margin: 0 0.6rem 0.6rem;
+  padding: 0.35rem;
+  background: var(--surface-white);
+  border-radius: 12px;
+  box-shadow: 0 8px 22px rgba(43, 42, 38, 0.12);
+}
+.drink-picker-search {
+  width: 100%;
+  height: 34px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  padding: 0 0.6rem;
+  font-size: 16px; /* 16px stops iOS zooming in on focus */
+  outline: none;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.drink-picker-search:focus { border-color: var(--accent); }
+.drink-picker-search::placeholder { color: var(--ink-faint); font-size: 0.78rem; }
+.drink-picker-list { max-height: 216px; overflow-y: auto; margin-top: 0.25rem; }
+.drink-picker-opt {
+  width: 100%;
+  min-height: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.6rem;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ink);
+  font-size: 0.82rem;
+  text-align: left;
+}
+.drink-picker-opt:active { transform: none; background: var(--surface); }
+.drink-picker-opt[hidden] { display: none; }
+.drink-picker-opt span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.drink-picker-opt small { color: var(--ink-faint); font-size: 0.68rem; flex: none; }
+.drink-picker-opt.is-selected { background: var(--accent-soft); font-weight: 600; }
+.drink-picker-opt.is-add { color: var(--accent); font-weight: 700; }
+.drink-picker-opt.is-none { color: var(--ink-faint); }
 
 /* Drink count, top-left of the day editor — plain text counterweight to
    the close button top-right (same top offset and height, so they align). */

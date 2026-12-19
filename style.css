@@ -870,28 +870,24 @@ button { cursor: pointer; }
   box-shadow: none;
 }
 
-/* Drink count pill, top-left of the day editor — counterweight to the
-   close button top-right (same top offset and height). */
+/* Drink count, top-left of the day editor — plain text counterweight to
+   the close button top-right (same top offset and height, so they align). */
 .day-editor-total {
   position: absolute;
   top: 0.6rem;
-  left: 0.75rem;
+  left: 1.25rem;
   z-index: 1;
   height: 2.25rem;
-  min-height: 36px;
   display: flex;
   align-items: center;
-  gap: 0.3rem;
-  padding: 0 0.85rem;
-  border-radius: 999px;
-  background: var(--accent-soft);
-  color: var(--accent);
+  gap: 0.25rem;
+  color: var(--ink-dim);
   font-size: 0.78rem;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
 }
-.day-editor-total strong { font-size: 0.95rem; font-weight: 700; }
-.day-editor-total.is-zero { background: var(--surface); color: var(--ink-faint); }
+.day-editor-total strong { font-size: 0.92rem; font-weight: 700; color: var(--ink); }
+.day-editor-total.is-zero, .day-editor-total.is-zero strong { color: var(--ink-faint); }
 /* Long dates ("Wednesday, September 30") would run under the pill, so the
    title starts just below the pill/close row. */
 #day-editor .sheet-title { padding-top: 0.7rem; } /* padding: a margin would collapse into the handle's */
